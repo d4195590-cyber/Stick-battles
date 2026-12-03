@@ -1,0 +1,311 @@
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local ok, ApexUI = pcall(function()
+    return loadstring(game:HttpGet("https://pastebin.com/raw/YDjtnjyE"))()
+end)
+if not ok or not ApexUI then
+    warn("nyxen: ui не загрузился")
+    return
+end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local rs = game:GetService("ReplicatedStorage")
+local speaker = Players.LocalPlayer
+
+local ZONES = {
+    {pos = Vector3.new(-0.8, 109.5, -5.8), r = 80},
+    {pos = Vector3.new(1.9, 113.5, -325.8), r = 55},
+    {pos = Vector3.new(-0.2, 109.6, -179.6), r = 130},
+}
+local HIT_R = 14
+local RIT_H = 20
+local RIT_N = 4
+local RIT_DELAY = 1.5
+local RIT_W = 2
+
+local env = (getgenv and getgenv()) or _G
+if env.NyxenAutoFightConns then
+    for _, c in pairs(env.NyxenAutoFightConns) do
+        pcall(function() c:Disconnect() end)
+    end
+end
+
+local conns = {}
+env.NyxenAutoFightConns = conns
+local function unbind(key)
+    if conns[key] then
+        conns[key]:Disconnect()
+        conns[key] = nil
+    end
+end
+local function bind(key, signal, fn)
+    unbind(key)
+    conns[key] = signal:Connect(fn)
+end
+
+local function gc() return speaker.Character end
+local function gh()
+    local c = speaker.Character
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+local function gr()
+    local c = speaker.Character
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function safe(pos)
+    for _, z in ipairs(ZONES) do
+        if (pos - z.pos).Magnitude <= z.r then return true end
+    end
+    return false
+end
+
+local function gt()
+    local char, hum = gc(), gh()
+    if not char or not hum then return nil end
+    local eq = char:FindFirstChildOfClass("Tool")
+    if eq then return eq end
+    local bp = speaker:FindFirstChildOfClass("Backpack")
+    local tool = bp and bp:FindFirstChildOfClass("Tool")
+    if tool then
+        pcall(function() hum:EquipTool(tool) end)
+        return tool
+    end
+    return nil
+end
+
+local function tg()
+    local list = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= speaker then
+            local c = plr.Character
+            local h = c and c:FindFirstChildOfClass("Humanoid")
+            local r = c and c:FindFirstChild("HumanoidRootPart")
+            if h and r and h.Health > 0 and not safe(r.Position) then
+                list[#list + 1] = {plr = plr, hum = h, hrp = r}
+            end
+        end
+    end
+    return list
+end
+
+local Window = ApexUI:CreateWindow({Title = "Nyxen | Auto Fight"})
+local function nf(t, m, ty) Window:Notify(t, m, ty or "info", 3) end
+local Main = Window:CreateTab("Main")
+local targetLabel = Main:CreateLabel("цель: —")
+local killsLabel = Main:CreateLabel("убийства: 0")
+
+local function fe()
+    local ok, r = pcall(function()
+        return rs.Library.Knit.Knit.Services.WeaponManager.RF.EatHeads
+    end)
+    if ok and r then return r end
+    local node = rs
+    for _, n in ipairs({"Library", "Knit", "Knit", "Services", "WeaponManager", "RF", "EatHeads"}) do
+        node = node and node:WaitForChild(n, 0.5)
+    end
+    if node then return node end
+    for _, d in ipairs(rs:GetDescendants()) do
+        if d.Name == "EatHeads" and (d:IsA("RemoteFunction") or d:IsA("RemoteEvent")) then
+            return d
+        end
+    end
+    return nil
+end
+
+local function eat()
+    local r = fe()
+    if not r then
+        nf("eat", "remote не найден", "error")
+        return false
+    end
+    if r:IsA("RemoteFunction") then
+        local ok, res = pcall(function() return r:InvokeServer() end)
+        if ok then
+            nf("eat", "ответ: " .. tostring(res), "success")
+            return true
+        end
+        nf("eat", "ошибка: " .. tostring(res), "error")
+        return false
+    elseif r:IsA("RemoteEvent") then
+        local ok, err = pcall(function() r:FireServer() end)
+        if ok then
+            nf("eat", "fire ✅", "success")
+            return true
+        end
+        nf("eat", "ошибка: " .. tostring(err), "error")
+        return false
+    end
+    nf("eat", "не remote: " .. r.ClassName, "error")
+    return false
+end
+
+local killToggle, hitToggle
+local target
+local kills = 0
+local ritual = false
+local ritualPart
+local tcs = {}
+
+local function rit()
+    if ritual then return end
+    ritual = true
+    nf("ритуал", "старт", "info")
+    local hrp = gr()
+    if not hrp then
+        nf("ритуал", "hrp nil!", "error")
+        ritual = false
+        return
+    end
+    local pos = hrp.Position + Vector3.new(0, RIT_H, 0)
+    local part = Instance.new("Part")
+    part.Name = "NyxenRitual"
+    part.Anchored = true
+    part.CanCollide = true
+    part.Transparency = 1
+    part.Size = Vector3.new(6, 1, 6)
+    part.Position = pos - Vector3.new(0, 3.5, 0)
+    part.Parent = workspace
+    ritualPart = part
+    hrp.AssemblyLinearVelocity = Vector3.zero
+    hrp.CFrame = CFrame.new(pos)
+    task.wait(RIT_DELAY)
+    for i = 1, 3 do
+        nf("eat", "попытка " .. i, "info")
+        if eat() then break end
+        task.wait(0.2)
+    end
+    task.wait(RIT_W)
+    if ritualPart then
+        ritualPart:Destroy()
+        ritualPart = nil
+    end
+    ritual = false
+end
+
+local function kc(t)
+    if t.counted then return end
+    t.counted = true
+    kills = kills + 1
+    killsLabel:SetText("убийства: " .. kills)
+    nf("килл", t.plr.Name .. " готов ✅", "success")
+    if kills == 1 or (kills - 1) % RIT_N == 0 then
+        nf("ритуал", "условие ok, запускаю", "info")
+        rit()
+    end
+end
+
+local function tw(t)
+    for _, c in ipairs(tcs) do c:Disconnect() end
+    tcs = {}
+    if not t then return end
+    tcs[#tcs + 1] = t.hum.Died:Connect(function() kc(t) end)
+    tcs[#tcs + 1] = t.hum.HealthChanged:Connect(function(h) if h <= 0 then kc(t) end end)
+    tcs[#tcs + 1] = t.hum.AncestryChanged:Connect(function(_, p) if not p then kc(t) end end)
+    tcs[#tcs + 1] = t.plr.CharacterAdded:Connect(function() kc(t) end)
+end
+
+killToggle = Main:CreateToggle("авто килл", false, function(v)
+    if v then
+        if hitToggle and hitToggle.GetValue() then hitToggle.SetValue(false) end
+        target = nil
+        kills = 0
+        killsLabel:SetText("убийства: 0")
+        bind("autoKill", RunService.Heartbeat, function()
+            if ritual then return end
+            local myHRP = gr()
+            if not myHRP then return end
+
+            local tool = gt()
+            if tool then pcall(function() tool:Activate() end) end
+
+            if target then
+                local plrGone = target.plr.Parent == nil
+                local charGone = (not target.hum.Parent) or (not target.hrp.Parent)
+                local dead = target.hum.Parent and target.hum.Health <= 0
+                local zone = target.hrp.Parent and safe(target.hrp.Position)
+                if plrGone or zone then
+                    tw(nil)
+                    target = nil
+                elseif charGone or dead then
+                    kc(target)
+                    tw(nil)
+                    target = nil
+                end
+            end
+
+            if ritual then return end
+
+            if not target then
+                local list = tg()
+                if #list == 0 then
+                    targetLabel:SetText("цель: нет доступных")
+                    return
+                end
+                target = list[math.random(#list)]
+                targetLabel:SetText("цель: " .. target.plr.Name)
+                tw(target)
+            end
+
+            local behind = (target.hrp.CFrame * CFrame.new(0, 0, 3)).Position
+            myHRP.AssemblyLinearVelocity = Vector3.zero
+            myHRP.CFrame = CFrame.lookAt(behind, target.hrp.Position)
+        end)
+        nf("килл", "включён", "success")
+    else
+        unbind("autoKill")
+        tw(nil)
+        target = nil
+        ritual = false
+        if ritualPart then
+            ritualPart:Destroy()
+            ritualPart = nil
+        end
+        targetLabel:SetText("цель: —")
+    end
+end)
+
+hitToggle = Main:CreateToggle("авто бить", false, function(v)
+    if v then
+        if killToggle and killToggle.GetValue() then killToggle.SetValue(false) end
+        bind("autoHit", RunService.Heartbeat, function()
+            local myHRP = gr()
+            if not myHRP then return end
+            local tool = gt()
+
+            local best, bestDist
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= speaker then
+                    local c = plr.Character
+                    local h = c and c:FindFirstChildOfClass("Humanoid")
+                    local r = c and c:FindFirstChild("HumanoidRootPart")
+                    if h and r and h.Health > 0 then
+                        local d = (r.Position - myHRP.Position).Magnitude
+                        if not bestDist or d < bestDist then
+                            best, bestDist = r, d
+                        end
+                    end
+                end
+            end
+            if not best then return end
+
+            local flat = Vector3.new(best.Position.X, myHRP.Position.Y, best.Position.Z)
+            if (flat - myHRP.Position).Magnitude > 0.01 then
+                myHRP.CFrame = CFrame.lookAt(myHRP.Position, flat)
+            end
+
+            if bestDist <= HIT_R and tool then
+                pcall(function() tool:Activate() end)
+            end
+        end)
+        nf("бить", "включён", "success")
+    else
+        unbind("autoHit")
+    end
+end)
+
+Main:CreateButton("тест eat [ДЕБАГ ДЛЯ МЕНЯ]", function() task.spawn(eat) end)
+Main:CreateButton("тест rit [ДЕБАГ ДЛЯ МЕНЯ]", function() task.spawn(rit) end)
+
+Window:Notify("nyxen Hub", "скрипт загружен! v1.0", "success", 4)
